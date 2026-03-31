@@ -1,0 +1,441 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Departamento {
+  VENDAS
+  POS_VENDA
+  NUTRICAO
+  RECOMPRA
+}
+
+enum EtapaVendas {
+  LEAD
+  INTERESSADO
+  NEGOCIACAO
+  VENDIDO
+}
+
+enum EtapaPosVenda {
+  PREPARAR_PEDIDO
+  ENVIADO
+  ENTREGUE
+  FINALIZADO
+}
+
+enum EtapaNutricao {
+  NUTRICAO_30_DIAS
+  NUTRICAO_60_DIAS
+  NUTRICAO_90_DIAS
+  NUTRICAO_120_DIAS
+  REATIVACAO
+}
+
+enum EtapaRecompra {
+  ANALISE
+  NOVO_CARRINHO
+  RECOMPRA_FECHADA
+}
+
+enum Temperatura {
+  FRIO
+  MORNO
+  QUENTE
+}
+
+enum StatusLead {
+  NOVO
+  EM_QUALIFICACAO
+  QUALIFICADO
+  PROPOSTA_ENVIADA
+  EM_NEGOCIACAO
+  CLIENTE
+  PERDIDO
+  INATIVO
+}
+
+enum FonteLead {
+  WHATSAPP
+  INSTAGRAM
+  FACEBOOK
+  EMAIL
+  LP_FORMULARIO
+  INDICACAO
+  LIGACAO
+  MANUAL
+}
+
+enum TipoAgente {
+  SDR
+  QUALIFICADOR
+  VENDEDOR
+  NEGOCIADOR
+  CLOSER
+  NUTRICIONISTA
+  POS_VENDA
+  RECOMPRA
+  ADMINISTRATIVO
+  GERENTE
+}
+
+model Agente {
+  id            String      @id @default(uuid())
+  nome          String
+  email         String      @unique
+  telefone      String?
+  avatar        String?
+  
+  // Organização por Times
+  team          String      @default("Geral")
+  departamento  Departamento @default(VENDAS)
+  tipo          TipoAgente   @default(SDR)
+  
+  // Configurações do Agente
+  ativo         Boolean     @default(true)
+  cor           String      @default("#6366F1")
+  emoji         String      @default("🤖")
+  
+  // Hierarquia
+  reportaPara   String?     // ID do manager
+  eGerente      Boolean     @default(false)
+  
+  // Configurações de Automação
+  automacaoAtivada Boolean @default(true)
+  maxLeadsDia     Int        @default(20)
+  horarioTrabalho Json?      // { inicio: "09:00", fim: "18:00", dias: ["seg","ter","qua","qui","sex"] }
+  
+  // Performance
+  leadsAtendidos    Int     @default(0)
+  vendasFechadas     Int     @default(0)
+  taxaConversao      Float   @default(0)
+  
+  // IA Config
+  iaAtivada         Boolean @default(true)
+  promptPersonalizado String?
+  modelollm         String  @default("claude")
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  // Relations
+  leads            Lead[]
+  tarefas          Tarefa[]
+  logs             LogAgente[]
+}
+
+model Lead {
+  id                    String        @id @default(uuid())
+  
+  // Dados Pessoais
+  nome                  String?
+  email                 String?
+  telefone              String
+  whatsapp              String?
+  
+  // Localização (extraído automaticamente via DDI+DDD)
+  pais                  String?
+  estado                String?
+  cidade                String?
+  ddi                   String?
+  ddd                   String?
+  idioma                String?
+  
+  // Dados Empresariais
+  empresa               String?
+  cargo                 String?
+  site                  String?
+  segmento              String?
+  tamanhoEmpresa       String?
+  
+  // Fonte e Tracking
+  fonte                 FonteLead     @default(MANUAL)
+  urlOrigem            String?
+  sourceUrl            String?
+  utmSource            String?
+  utmMedium            String?
+  utmCampaign          String?
+  utmContent           String?
+  
+  // Ciclo de Vida por Departamento
+  departamento          Departamento  @default(VENDAS)
+  
+  // Agente Responsável
+  agenteId             String?
+  agente               Agente?       @relation(fields: [agenteId], references: [id], onDelete: SetNull)
+  
+  // Vendas: Lead → Interessado → Negociação → Vendido
+  etapaVendas          EtapaVendas    @default(LEAD)
+  
+  // Pós-Venda: Preparar Pedido → Enviado → Entregue
+  etapaPosVenda        EtapaPosVenda? 
+  
+  // Nutrição: 30/60/90/120 dias
+  etapaNutricao        EtapaNutricao? 
+  dataInicioNutricao    DateTime?
+  diasEmNutricao        Int            @default(0)
+  
+  // Recompra
+  etapaRecompra        EtapaRecompra?
+  ultimaCompra         DateTime?
+  
+  // Temperatura e Score
+  temperatura           Temperatura   @default(FRIO)
+  score                 Int           @default(0)
+  status                StatusLead    @default(NOVO)
+  
+  // === METODOLOGIA BANT (Score 0-150) ===
+  // B - Budget (Orçamento) - 0 a 37.5 pontos
+  orcamento            Decimal?
+  orcamentoConfirmado  Boolean        @default(false)
+  temBudget            Boolean        @default(false)
+  scoreBudget          Int            @default(0)  // 0-37.5
+  
+  // A - Authority (Autoridade) - 0 a 37.5 pontos
+  autoridade            Boolean        @default(false)
+  nivelDecisao          String?
+  quemDecide           String?
+  quemValida           String?
+  scoreAuthority       Int            @default(0)  // 0-37.5
+  
+  // N - Need (Necessidade) - 0 a 37.5 pontos
+  necessidades          String[]
+  problemas            String[]
+  urgencia             String?
+  scoreNeed            Int            @default(0)  // 0-37.5
+  
+  // T - Timing (Prazo) - 0 a 37.5 pontos
+  prazo                 DateTime?
+  prazoConfirmado      Boolean        @default(false)
+  timing               String?
+  scoreTiming          Int            @default(0)  // 0-37.5
+  
+  // Score total BANT (soma dos 4 = 0-150)
+  scoreBANT            Int            @default(0)
+  
+  // === DADOS EXTRAÍDOS PELA IA ===
+  produto              String?       // Produto/serviço de interesse
+  parcelas             Int?          // Número de parcelas desejado
+  entrega              String?       // Prazo de entrega preferido
+  prazoPagamento       String?       // Prazo para pagamento
+  formaPagamento       String?       // Forma de pagamento preferida
+  formaAtendimento     String?       // WhatsApp, Telefone, Email, Presencial
+  
+  // Horário de melhor resposta do cliente
+  melhorHorario        String?       // Manhã, Tarde, Noite, Madrugada
+  ultimoHorarioResposta DateTime?    // última vez que respondeu
+
+  // === DADOS DE VENDA (Relatório) ===
+  // Produto
+  produtoVendido       String?       // Produto que foi vendido
+  produtoSolicitado   String?       // Produto que pediu orçamento
+  
+  // Preços
+  precoTabela          Decimal?      // Preço de tabela
+  precoDesconto       Decimal?      // Desconto concedido
+  precoFinal          Decimal?      // Preço final vendido
+  percentualDesconto  Decimal?      // % de desconto
+  
+  // Status de venda
+  pediuOrcamento       Boolean       @default(false)
+  orcamentoEnviado     Boolean       @default(false)
+  orcamentoRespondido Boolean       @default(false)
+  vendaFechada        Boolean       @default(false)
+  dataFechamento      DateTime?     // Data que fechou a venda
+  
+  // Origem da venda
+  fonteOriginal        FonteLead?    // De onde veio o lead
+  fonteConversao       String?       // O que convertendo (whatsapp, lp, etc)
+
+  // Controle
+  metadata              Json?
+  
+  // Timestamps
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  
+  // Relações
+  interacoes            Interacao[]
+  tarefas               Tarefa[]
+  propostas             Proposta[]
+  conversations         Conversation[]
+  campaignLeads         CampaignLead[]
+}
+
+model Proposta {
+  id            String    @id @default(uuid())
+  leadId        String
+  lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  titulo        String
+  descricao     String?
+  valor         Decimal
+  validade      DateTime?
+  
+  status        String    @default("enviada")
+  enviadaEm     DateTime?
+  respondidaEm  DateTime?
+  
+  itens         Json?
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Interacao {
+  id          String    @id @default(uuid())
+  leadId      String
+  lead        Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  canal       String
+  tipo        String
+  mensagem    String
+  agente      String?
+  etapa       String?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+}
+
+model Tarefa {
+  id            String    @id @default(uuid())
+  leadId        String
+  lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agenteId      String?
+  agente        Agente?   @relation(fields: [agenteId], references: [id], onDelete: SetNull)
+  tipo          String
+  descricao     String?
+  status        String    @default("pendente")
+  prioridade    String    @default("media")
+  agendadaPara  DateTime?
+  concluidaEm   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Campanha {
+  id          String        @id @default(uuid())
+  nome        String
+  descricao   String?
+  tipo        String
+  status      String        @default("rascunho")
+  conteudo    Json
+  inicio      DateTime?
+  fim         DateTime?
+  metricas    Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  leads       CampaignLead[]
+}
+
+model CampaignLead {
+  id          String    @id @default(uuid())
+  campanhaId  String
+  campanha    Campanha  @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  leadId      String
+  lead        Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  enviadoEm   DateTime?
+  respondida  Boolean   @default(false)
+  converted   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@unique([campanhaId, leadId])
+}
+
+model Conversation {
+  id            String        @id @default(uuid())
+  leadId        String?
+  canal         String
+  canalId       String?
+  instanceName  String?
+  status        String        @default("ativa")
+  ultimoAgente  String?
+  metadata      Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  lead          Lead?         @relation(fields: [leadId], references: [id])
+  mensagens     Message[]
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tipo           String
+  conteudo       String
+  direcao        String
+  agente         String?
+  canal          String?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+}
+
+model LogAgente {
+  id          String    @id @default(uuid())
+  agenteId    String?
+  agente      Agente?   @relation(fields: [agenteId], references: [id], onDelete: SetNull)
+  acao        String
+  detalhes    Json?
+  leadId      String?
+  resultado   String?
+  createdAt   DateTime  @default(now())
+}
+
+model Configuracao {
+  id        String   @id @default(uuid())
+  chave     String   @unique
+  valor     Json
+  descricao String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// === RELATÓRIO DE VENDAS CONSOLIDADO ===
+model RelatorioVendas {
+  id                String    @id @default(uuid())
+  
+  // Período
+  dataInicio        DateTime
+  dataFim           DateTime
+  
+  // Métricas Gerais
+  totalLeads        Int       @default(0)
+  totalLeadsNovos   Int       @default(0)
+  totalClientes     Int       @default(0)
+  totalVendas       Int       @default(0)
+  taxaConversao     Decimal?  // % de leads que viraram clientes
+  
+  // Por Estado
+  porEstado         Json?     // { "SP": { leads: 10, vendas: 5, valor: 10000 } }
+  
+  // Por Produto
+  porProduto        Json?     // { "Produto A": { vendidos: 5, valor: 10000 } }
+  produtoMaisVendido String?
+  produtoMenosVendido String?
+  
+  // Por Preço
+  precoMedioTabela  Decimal?
+  precoMedioVenda   Decimal?
+  precoMedioDesconto Decimal?
+  descontoMedio     Decimal?
+  
+  // Por Fonte
+  porFonte          Json?     // { "whatsapp": { leads: 10, vendas: 3 }, "lp": {...} }
+  melhorFonte       String?
+  piorFonte         String?
+  
+  // Por agente
+  porAgente         Json?
+  
+  // Horário de melhor resposta
+  melhorHorarioManha   Int @default(0)
+  melhorHorarioTarde   Int @default(0)
+  melhorHorarioNoite   Int @default(0)
+  
+  // Dados detalhados
+  detalhesJson      Json?     // Array de vendas
+  
+  createdAt         DateTime  @default(now())
+}
