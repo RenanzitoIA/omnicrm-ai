@@ -6,7 +6,9 @@ import {
   Target,
   Zap,
   ArrowUpRight,
-  ArrowDownRight
+  ArrowDownRight,
+  Bot,
+  LogOut
 } from 'lucide-react';
 import { 
   AreaChart, 
@@ -18,8 +20,11 @@ import {
   ResponsiveContainer,
   PieChart,
   Pie,
-  Cell
+  Cell,
+  BarChart,
+  Bar
 } from 'recharts';
+import { useAuth, useApi } from '../context/AuthContext';
 
 interface DashboardData {
   totalLeads: number;
@@ -28,20 +33,24 @@ interface DashboardData {
   conversoes: number;
   porStatus: { status: string; _count: number }[];
   porTemperatura: { temperatura: string; _count: number }[];
+  porEtapa: { etapa: string; _count: number }[];
+  leadsPorDia: { data: string; quantidade: number }[];
 }
 
-const COLORS = ['#8B5CF6', '#06B6D4', '#F59E0B', '#10B981', '#EF4444'];
+const COLORS = ['#8B5CF6', '#06B6D4', '#F59E0B', '#10B981', '#EF4444', '#EC4899'];
 
 export function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const { user, logout } = useAuth();
+  const api = useApi();
 
   useEffect(() => {
-    fetch('/api/dashboard/resumo')
+    api('/dashboard/resumo')
       .then(res => res.json())
       .then(setData)
       .finally(() => setLoading(false));
-  }, []);
+  }, [api]);
 
   if (loading) {
     return (
@@ -82,26 +91,56 @@ export function Dashboard() {
     },
   ];
 
-  const chartData = [
-    { name: 'Seg', leads: 12 },
-    { name: 'Ter', leads: 19 },
-    { name: 'Qua', leads: 15 },
-    { name: 'Qui', leads: 28 },
-    { name: 'Sex', leads: 22 },
-    { name: 'Sáb', leads: 8 },
-    { name: 'Dom', leads: 5 },
+  const chartData = data?.leadsPorDia || [
+    { data: 'Seg', quantidade: 12 },
+    { data: 'Ter', quantidade: 19 },
+    { data: 'Qua', quantidade: 15 },
+    { data: 'Qui', quantidade: 28 },
+    { data: 'Sex', quantidade: 22 },
+    { data: 'Sáb', quantidade: 8 },
+    { data: 'Dom', quantidade: 5 },
   ];
+
+  const getTemperaturaColor = (temp: string) => {
+    const colors: Record<string, string> = {
+      QUENTE: '#EF4444',
+      MORNO: '#F59E0B',
+      FRIO: '#06B6D4'
+    };
+    return colors[temp] || COLORS[0];
+  };
+
+  const getEtapaColor = (etapa: string) => {
+    const colors: Record<string, string> = {
+      LEAD: '#8B5CF6',
+      QUALIFICACAO: '#06B6D4',
+      ABORDAGEM: '#F59E0B',
+      PROPOSTA: '#10B981',
+      NEGOCIACAO: '#EC4899',
+      VENDIDO: '#22C55E'
+    };
+    return colors[etapa] || COLORS[0];
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold">Dashboard</h2>
-          <p className="text-gray-400">Visão geral das métricas</p>
+          <p className="text-gray-400">Bem-vindo, {user?.email}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-          <span className="text-sm text-gray-400">CÉREBRO ativo</span>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+            <span className="text-sm text-gray-400">8 AI Agents ativos</span>
+          </div>
+          <button
+            onClick={logout}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            Sair
+          </button>
         </div>
       </div>
 
@@ -135,13 +174,13 @@ export function Dashboard() {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-              <XAxis dataKey="name" stroke="#94A3B8" />
+              <XAxis dataKey="data" stroke="#94A3B8" />
               <YAxis stroke="#94A3B8" />
               <Tooltip 
                 contentStyle={{ background: '#1E293B', border: '1px solid #334155' }}
                 labelStyle={{ color: '#F8FAFC' }}
               />
-              <Area type="monotone" dataKey="leads" stroke="#8B5CF6" fillOpacity={1} fill="url(#colorLeads)" />
+              <Area type="monotone" dataKey="quantidade" stroke="#8B5CF6" fillOpacity={1} fill="url(#colorLeads)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -160,8 +199,8 @@ export function Dashboard() {
                 dataKey="_count"
                 nameKey="temperatura"
               >
-                {data?.porTemperatura.map((_, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                {(data?.porTemperatura || []).map((_, index) => (
+                  <Cell key={`cell-${index}`} fill={getTemperaturaColor(data.porTemperatura[index]?.temperatura)} />
                 ))}
               </Pie>
               <Tooltip 
@@ -169,11 +208,11 @@ export function Dashboard() {
               />
             </PieChart>
           </ResponsiveContainer>
-          <div className="flex justify-center gap-4 mt-4">
-            {data?.porTemperatura.map((item, index) => (
+          <div className="flex flex-wrap justify-center gap-3 mt-4">
+            {(data?.porTemperatura || []).map((item, index) => (
               <div key={item.temperatura} className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index] }}></div>
-                <span className="text-sm text-gray-400 capitalize">{item.temperatura}</span>
+                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: getTemperaturaColor(item.temperatura) }}></div>
+                <span className="text-sm text-gray-400 capitalize">{item.temperatura.toLowerCase()}</span>
                 <span className="text-sm font-medium">{item._count}</span>
               </div>
             ))}
@@ -183,17 +222,42 @@ export function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
-          <h3 className="text-lg font-semibold mb-4">Agentes Ativos</h3>
-          <div className="space-y-4">
-            {['Prospecção', 'Enriquecimento', 'Marketing', 'Comercial'].map((agente, index) => (
-              <div key={agente} className="flex items-center justify-between p-3 bg-background rounded-lg">
+          <h3 className="text-lg font-semibold mb-4">Leads por Etapa</h3>
+          <ResponsiveContainer width="100%" height={250}>
+            <BarChart data={(data?.porEtapa || []).map(e => ({ etapa: e.etapa.replace('_', ' '), quantidade: e._count }))}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+              <XAxis dataKey="etapa" stroke="#94A3B8" />
+              <YAxis stroke="#94A3B8" />
+              <Tooltip 
+                contentStyle={{ background: '#1E293B', border: '1px solid #334155' }}
+                labelStyle={{ color: '#F8FAFC' }}
+              />
+              <Bar dataKey="quantidade" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card">
+          <h3 className="text-lg font-semibold mb-4">8 AI Agents Ativos</h3>
+          <div className="space-y-3">
+            {[
+              { nome: 'Nutrição de Leads', emoji: '🌱', status: 'Enriquecendo dados' },
+              { nome: 'Lead Scoring', emoji: '🎯', status: 'Pontuando leads' },
+              { nome: 'Proposta Comercial', emoji: '📋', status: 'Gerando propostas' },
+              { nome: 'Copiloto de Vendas', emoji: '🧭', status: 'Auxiliando vendedores' },
+              { nome: 'Atividades e Follow-ups', emoji: '📅', status: 'Gerenciando tarefas' },
+              { nome: 'Coaching', emoji: '🎓', status: 'Analisando interações' },
+              { nome: 'Copiloto de Atendimento', emoji: '🤝', status: 'Preparando handoffs' },
+              { nome: 'Aprovações', emoji: '✅', status: 'Validando condições' },
+            ].map((agente, index) => (
+              <div key={agente.nome} className="flex items-center justify-between p-3 bg-background rounded-lg">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: COLORS[index] + '20' }}>
-                    <Bot className="w-4 h-4" style={{ color: COLORS[index] }} />
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: COLORS[index % COLORS.length] + '20' }}>
+                    <span className="text-sm">{agente.emoji}</span>
                   </div>
                   <div>
-                    <p className="font-medium">{agente}</p>
-                    <p className="text-xs text-gray-400">Processando automaticamente</p>
+                    <p className="font-medium">{agente.nome}</p>
+                    <p className="text-xs text-gray-400">{agente.status}</p>
                   </div>
                 </div>
                 <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
@@ -201,15 +265,33 @@ export function Dashboard() {
             ))}
           </div>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="card">
+          <h3 className="text-lg font-semibold mb-4">Por Status</h3>
+          <div className="space-y-2">
+            {(data?.porStatus || []).map((item, index) => (
+              <div key={item.status} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
+                  <span className="text-sm text-gray-400">{item.status.replace('_', ' ')}</span>
+                </div>
+                <span className="text-sm font-medium">{item._count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
 
         <div className="card">
-          <h3 className="text-lg font-semibold mb-4">Canais</h3>
-          <div className="space-y-4">
+          <h3 className="text-lg font-semibold mb-4">Canais de Origem</h3>
+          <div className="space-y-3">
             {[
               { canal: 'WhatsApp', icon: MessageSquare, count: 45 },
               { canal: 'Instagram', icon: MessageSquare, count: 23 },
               { canal: 'Facebook', icon: MessageSquare, count: 12 },
-              { canal: 'Email', icon: MessageSquare, count: 8 },
+              { canal: 'Website', icon: MessageSquare, count: 18 },
+              { canal: 'Indicação', icon: MessageSquare, count: 8 },
             ].map((canal) => (
               <div key={canal.canal} className="flex items-center justify-between p-3 bg-background rounded-lg">
                 <div className="flex items-center gap-3">
@@ -223,13 +305,5 @@ export function Dashboard() {
         </div>
       </div>
     </div>
-  );
-}
-
-function Bot({ className, style }: { className?: string; style?: React.CSSProperties }) {
-  return (
-    <svg className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z" />
-    </svg>
   );
 }

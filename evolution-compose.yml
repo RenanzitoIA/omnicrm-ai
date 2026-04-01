@@ -1,0 +1,18 @@
+version: '3.8'
+services:
+  evolution-api:
+    container_name: omnicrm-evolution
+    image: atendai/evolution-api:latest
+    restart: always
+    ports:
+      - "8080:8080"
+    env_file:
+      - F:/blacks/evolution.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - blacks_omnicrm-network
+
+networks:
+  blacks_omnicrm-network:
+    external: true
