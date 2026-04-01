@@ -21,7 +21,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - omnicrm-network
+      - blacks_omnicrm-network
 
   redis:
     image: redis:7-alpine
@@ -38,7 +38,7 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - omnicrm-network
+      - blacks_omnicrm-network
 
   # ============================================
   # CAMADA DE INTEGRAÇÃO (WhatsApp)
@@ -54,18 +54,7 @@ services:
       - SERVER_TYPE=http
       - SERVER_PORT=8080
       - AUTH_API_KEY=omnicrm_secret_key
-      - DATABASE_ENABLED=true
-      - DATABASE_PROVIDER=postgresql
-      - DATABASE_CONNECTION=postgresql://postgres:postgres@postgres:5432/evolution
-      - DATABASE_SAVE_DATA_INSTANCE=true
-      - DATABASE_SAVE_DATA_NEW_MESSAGE=true
-      - DATABASE_SAVE_DATA_CONTACTS=true
-      - DATABASE_SAVE_DATA_CHATS=true
-      - WEBHOOK_GLOBAL_ENABLED=true
-      - WEBHOOK_GLOBAL_URL=http://host.docker.internal:3001/api/evolution/webhook
-    depends_on:
-      postgres:
-        condition: service_healthy
+      - DATABASE_ENABLED=false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -74,7 +63,7 @@ services:
       timeout: 10s
       retries: 3
     networks:
-      - omnicrm-network
+      - blacks_omnicrm-network
 
   # ============================================
   # PROXY REVERSO (Nginx)
@@ -97,12 +86,12 @@ services:
       timeout: 10s
       retries: 3
     networks:
-      - omnicrm-network
+      - blacks_omnicrm-network
 
 volumes:
   postgres_data:
   redis_data:
 
 networks:
-  omnicrm-network:
+  blacks_omnicrm-network:
     driver: bridge

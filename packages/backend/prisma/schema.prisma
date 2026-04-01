@@ -19,6 +19,12 @@ enum EtapaVendas {
   INTERESSADO
   NEGOCIACAO
   VENDIDO
+  PROSPECCAO
+  QUALIFICACAO
+  ABORDAGEM
+  PROPOSTA
+  NUTRICAO
+  FECHAMENTO
 }
 
 enum EtapaPosVenda {
@@ -217,6 +223,32 @@ model Lead {
   // Score total BANT (soma dos 4 = 0-150)
   scoreBANT            Int            @default(0)
   
+  // === NOVOS CAMPOS PARA OS 8 AGENTES ===
+  // Nutrição de Leads
+  scoreNutricao        Int            @default(0)
+  dadosEnriquecidos    Boolean        @default(false)
+  
+  // Lead Scoring
+  prioridade           String?        // ALTA, MEDIA, BAIXA
+  
+  // Proposta Comercial
+  propostaGerada       Boolean        @default(false)
+  propostaAprovada     Boolean?
+  propostaDados        String?        // JSON da proposta
+  valorProposta        Decimal?
+  
+  // Copiloto de Vendas
+  ultimaInteracao      DateTime?
+  resumoContexto       String?
+  
+  // Handoff
+  handoffRealizado     Boolean        @default(false)
+  observacoesHandoff   String?
+  
+  // Aprovacoes
+  aprovacaoPendente    Boolean        @default(false)
+  aprovacaoMotivo      String?
+  
   // === DADOS EXTRAÍDOS PELA IA ===
   produto              String?       // Produto/serviço de interesse
   parcelas             Int?          // Número de parcelas desejado
@@ -305,10 +337,13 @@ model Tarefa {
   lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
   agenteId      String?
   agente        Agente?   @relation(fields: [agenteId], references: [id], onDelete: SetNull)
+  titulo        String?
   tipo          String
   descricao     String?
   status        String    @default("pendente")
   prioridade    String    @default("media")
+  dataVencimento DateTime?
+  observacoes   String?
   agendadaPara  DateTime?
   concluidaEm   DateTime?
   createdAt     DateTime  @default(now())
@@ -438,4 +473,21 @@ model RelatorioVendas {
   detalhesJson      Json?     // Array de vendas
   
   createdAt         DateTime  @default(now())
+}
+
+// === APROVAÇÕES ===
+model Aprovacao {
+  id                String    @id @default(uuid())
+  leadId            String
+  lead              Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tipo              String    // DESCONTO, CONDICAO_PAGAMENTO, PRAZO_ENTREGA
+  status            String    @default("PENDENTE") // PENDENTE, APROVADA, REJEITADA
+  solicitante       String
+  aprovador         String?
+  motivo            String?
+  valorSolicitado   Decimal?
+  valorAprovado     Decimal?
+  observacoes       String?
+  solicitadaEm      DateTime  @default(now())
+  aprovadaEm        DateTime?
 }

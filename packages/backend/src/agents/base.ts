@@ -18,7 +18,11 @@ export abstract class Agent {
   abstract cor: string;
   abstract etapa: string;
 
-  async log(
+  log(mensagem: string): void {
+    console.log(`${this.cor} [${this.nome}] ${mensagem}`);
+  }
+
+  async registrarLog(
     leadId: string | null,
     acao: string,
     detalhes?: Record<string, unknown>,
@@ -52,25 +56,25 @@ export abstract class Agent {
     });
   }
 
-  abstract executar(): Promise<ResultadoAgente>;
+  abstract executar(): Promise<void>;
 }
 
 export class CerebroOrchestrator {
-  private agentes: Map<string, Agent> = new Map();
-  private etapaParaAgente: Map<string, string> = new Map([
-    ['LEAD', 'Prospector'],
-    ['INTERESSADO', 'Qualificador'],
-    ['NEGOCIACAO', 'Abordador'],
-    ['PROPOSTA', 'Propositor'],
-    ['NEGOCIACAO', 'Negociador'],
-    ['VENDIDO', 'Closer']
-  ]);
+  private static agentes: Map<string, Agent> = new Map();
 
-  registrar(nome: string, agente: Agent): void {
+  static registrar(nome: string, agente: Agent): void {
     this.agentes.set(nome, agente);
   }
 
-  async orquestrar(leadId: string, acao?: string): Promise<void> {
+  static getAgente(nome: string): Agent | undefined {
+    return this.agentes.get(nome);
+  }
+
+  static getTodosAgentes(): Agent[] {
+    return Array.from(this.agentes.values());
+  }
+
+  static async orquestrar(leadId: string, acao?: string): Promise<void> {
     const lead = await prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) {
       console.log(`[CÉREBRO] Lead não encontrado: ${leadId}`);
@@ -79,33 +83,27 @@ export class CerebroOrchestrator {
 
     console.log(`[CÉREBRO] Orquestrando para lead ${leadId}, etapa atual: ${lead.etapaVendas}`);
 
-    const agenteNome = this.etapaParaAgente.get(lead.etapaVendas);
-    if (!agenteNome) {
+    const agente = this.getAgentePorEtapa(lead.etapaVendas);
+    if (!agente) {
       console.log(`[CÉREBRO] Sem agente para etapa: ${lead.etapaVendas}`);
       return;
     }
 
-    const agente = this.agentes.get(agenteNome);
-    if (!agente) {
-      console.log(`[CÉREBRO] Agente não encontrado: ${agenteNome}`);
-      return;
-    }
-
-    console.log(`[CÉREBRO] Executando agente: ${agenteNome}`);
+    console.log(`[CÉREBRO] Executando agente: ${agente.nome}`);
     
     try {
       await agente.executar();
     } catch (error) {
-      console.error(`[CÉREBRO] Erro ao executar ${agenteNome}:`, error);
+      console.error(`[CÉREBRO] Erro ao executar ${agente.nome}:`, error);
     }
   }
 
-  async delegar(leadId: string, proximaEtapa: string): Promise<void> {
+  static async delegar(leadId: string, proximaEtapa: string): Promise<void> {
     const lead = await prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) return;
 
-    const novoAgenteNome = this.etapaParaAgente.get(proximaEtapa);
-    if (!novoAgenteNome) {
+    const novoAgente = this.getAgentePorEtapa(proximaEtapa);
+    if (!novoAgente) {
       console.log(`[CÉREBRO] Sem agente para etapa: ${proximaEtapa}`);
       return;
     }
@@ -122,37 +120,59 @@ export class CerebroOrchestrator {
       }
     });
 
-    const agente = this.agentes.get(novoAgenteNome);
-    if (agente) {
-      await agente.log(leadId, 'recebeu_delegacao', { 
-        de: lead.etapaVendas,
-        para: proximaEtapa 
-      });
-    }
+    await novoAgente.registrarLog(leadId, 'recebeu_delegacao', { 
+      de: lead.etapaVendas,
+      para: proximaEtapa 
+    });
 
-    console.log(`[CÉREBRO] Lead ${leadId} delegado para ${novoAgenteNome}`);
+    console.log(`[CÉREBRO] Lead ${leadId} delegado para ${novoAgente.nome}`);
   }
 
-  private mapearStatus(etapa: string): string {
+  private static getAgentePorEtapa(etapa: string): Agent | undefined {
+    const mapaEtapas: Record<string, string> = {
+      'LEAD': 'Agente de Nutrição de Leads',
+      'QUALIFICACAO': 'Agente de Lead Scoring',
+      'ABORDAGEM': 'Agente Copiloto de Vendas',
+      'PROPOSTA': 'Agente de Proposta Comercial',
+      'NEGOCIACAO': 'Agente de Aprovações',
+      'VENDIDO': 'Agente Copiloto de Atendimento',
+      'NUTRICAO': 'Agente de Nutrição de Leads',
+      'FECHAMENTO': 'Agente Copiloto de Atendimento',
+    };
+
+    const agenteNome = mapaEtapas[etapa];
+    if (!agenteNome) return undefined;
+    return this.agentes.get(agenteNome);
+  }
+
+  private static mapearStatus(etapa: string): string {
     const map: Record<string, string> = {
       'LEAD': 'NOVO',
-      'INTERESSADO': 'QUALIFICADO',
+      'QUALIFICACAO': 'EM_QUALIFICACAO',
+      'ABORDAGEM': 'QUALIFICADO',
+      'PROPOSTA': 'PROPOSTA_ENVIADA',
       'NEGOCIACAO': 'EM_NEGOCIACAO',
-      'VENDIDO': 'CLIENTE'
+      'VENDIDO': 'CLIENTE',
+      'NUTRICAO': 'EM_QUALIFICACAO',
+      'FECHAMENTO': 'CLIENTE',
     };
     return map[etapa] || 'NOVO';
   }
 
-  async rodarTodos(): Promise<void> {
+  static async rodarTodos(): Promise<void> {
     console.log('[CÉREBRO] ════════════════════════════════════════');
     console.log('[CÉREBRO] INICIANDO CICLO COMPLETO DO FUNIL');
     console.log('[CÉREBRO] ════════════════════════════════════════');
 
     const etapas = [
-      { nome: 'LEAD', agente: 'Prospector' },
-      { nome: 'INTERESSADO', agente: 'Qualificador' },
-      { nome: 'NEGOCIACAO', agente: 'Negociador' },
-      { nome: 'VENDIDO', agente: 'Closer' }
+      { nome: 'NUTRICAO_LEADS', agente: 'Agente de Nutrição de Leads' },
+      { nome: 'LEAD_SCORING', agente: 'Agente de Lead Scoring' },
+      { nome: 'PROPOSTA_COMERCIAL', agente: 'Agente de Proposta Comercial' },
+      { nome: 'COPILOTO_VENDAS', agente: 'Agente Copiloto de Vendas' },
+      { nome: 'ATIVIDADES_FOLLOWUPS', agente: 'Agente de Atividades e Follow-ups Automáticos' },
+      { nome: 'COACHING', agente: 'Agente de Coaching' },
+      { nome: 'COPILOTO_ATENDIMENTO', agente: 'Agente Copiloto de Atendimento' },
+      { nome: 'APROVACOES', agente: 'Agente de Aprovações' },
     ];
 
     for (const etapa of etapas) {
@@ -160,8 +180,8 @@ export class CerebroOrchestrator {
       if (agente) {
         console.log(`[CÉREBRO] → Executando ${etapa.agente}...`);
         try {
-          const resultado = await agente.executar();
-          console.log(`[CÉREBRO] ✓ ${etapa.agente}: ${resultado.mensagem}`);
+          await agente.executar();
+          console.log(`[CÉREBRO] ✓ ${etapa.agente} concluído`);
         } catch (error) {
           console.error(`[CÉREBRO] ✗ ${etapa.agente}: Erro -`, error);
         }
@@ -171,14 +191,6 @@ export class CerebroOrchestrator {
     console.log('[CÉREBRO] ════════════════════════════════════════');
     console.log('[CÉREBRO] CICLO COMPLETO FINALIZADO');
     console.log('[CÉREBRO] ════════════════════════════════════════');
-  }
-
-  getAgentes(): string[] {
-    return Array.from(this.agentes.keys());
-  }
-
-  getEtapas(): string[] {
-    return Array.from(this.etapaParaAgente.keys());
   }
 }
 
