@@ -296,6 +296,7 @@ model Lead {
   propostas             Proposta[]
   conversations         Conversation[]
   campaignLeads         CampaignLead[]
+  aprovacoes            Aprovacao[]
 }
 
 model Proposta {
